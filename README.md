@@ -30,10 +30,12 @@ AzAuth implements MSAL and also allows for interactive browser logins, and even 
 Get-AzToken -Interactive -TokenCache 'AzAuthCache'
 ```
 
-AzAuth also caches authentications made for the duration of the session even without specifying a cache, so once you've logged in you can get new access tokens without logging in again. No passwords or credentials are stored, only the refresh token as part of the [authenticated credential](https://learn.microsoft.com/en-us/dotnet/api/azure.identity.interactivebrowsercredential) object.
+Without `-TokenCache`, AzAuth keeps the browser or device code credential in memory for the current PowerShell session. For example, each use of `-DeviceCode` or `-Interactive` prompts for a new sign-in. To acquire a new token silently afterwards, omit specific authentication flows parameters.
 
 ```PowerShell
-Get-AzToken -Resource 'https://management.azure.com'
+Get-AzToken -DeviceCode  # Sign in using a device code
+Get-AzToken -DeviceCode  # Sign in again with a new code
+Get-AzToken              # Try the most recent sign-in silently
 ```
 
 For more information, see the help documentation!

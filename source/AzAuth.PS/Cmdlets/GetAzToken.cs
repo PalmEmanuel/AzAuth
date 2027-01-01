@@ -293,8 +293,18 @@ should be
 
             // Set up a BlockingCollection to use for logging device code message
             BlockingCollection<string> loggingQueue = new();
-            // Start device code flow and save task
-            var tokenTask = joinableTaskFactory.RunAsync(() => TokenManager.GetTokenDeviceCodeAsync(Resource, Scope, Claim, ClientId, Tenant, TokenCache, cacheRootDir, TimeoutSeconds, UseUnprotectedTokenCache.IsPresent, loggingQueue, stopProcessing.Token));
+            var tokenTask = joinableTaskFactory.RunAsync(async () =>
+            {
+                try
+                {
+                    return await TokenManager.GetTokenDeviceCodeAsync(Resource, Scope, Claim, ClientId, Tenant, TokenCache, cacheRootDir, TimeoutSeconds, UseUnprotectedTokenCache.IsPresent, loggingQueue, stopProcessing.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // Silent success and early failures never invoke the device code callback.
+                    loggingQueue.CompleteAdding();
+                }
+            });
 
             // Loop through messages and log them to warning stream (verbose is silent by default)
             try
@@ -314,7 +324,6 @@ should be
 
             try
             {
-                // The device code message has been presented, now await task and output token when done
                 WriteObject(tokenTask.Join(stopProcessing.Token));
             }
             catch (Exception ex)

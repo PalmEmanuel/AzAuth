@@ -141,11 +141,10 @@ internal static class CacheManager
         var tokenBuilder = application!.AcquireTokenWithDeviceCode(
             scopes,
             deviceCodeInfo =>
-                Task.Run(() => {
-                    loggingQueue.Add(deviceCodeInfo.Message, cancellationToken);
-                    // Make sure to mark as completed, no more messages can be sent
-                    loggingQueue.CompleteAdding();
-                }, cancellationToken)
+            {
+                loggingQueue.Add(deviceCodeInfo.Message, cancellationToken);
+                return Task.CompletedTask;
+            }
             );
 
         if (!string.IsNullOrWhiteSpace(claims))

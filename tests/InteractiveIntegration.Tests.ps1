@@ -21,6 +21,23 @@ The tokens acquired in the integration tests are real, and should be handled as 
         $script:LastUsername = $null
     }
 
+    It 'prompts on each explicit device code request and reuses the latest sign-in non-interactively' {
+        $params = @{
+            Resource   = 'https://storage.azure.com'
+            Tenant     = 'common'
+        }
+        $first = Get-AzToken @params -DeviceCode -WarningVariable firstPrompt -ErrorAction Stop
+        $firstPrompt.Count | Should -Be 1
+        $first.Token | Should -Not -BeNullOrEmpty
+
+        $second = Get-AzToken @params -DeviceCode -WarningVariable secondPrompt -ErrorAction Stop
+        $secondPrompt.Count | Should -Be 1
+        $second.Token | Should -Not -BeNullOrEmpty
+
+        $silent = Get-AzToken @params -WarningAction Stop -ErrorAction Stop
+        ($silent.Token -ceq $second.Token) | Should -BeTrue
+    }
+
     # Tests is an array of hashtables with keys 'Splat', 'ExpectedScope', 'Flow', and 'Resource'
     Context 'for flow <Flow>' -ForEach $InteractiveTestCases {
         BeforeAll {
