@@ -5,14 +5,15 @@ runs:
   using: 'composite'
   steps:
   - name: Download Test Results Artifacts
-    uses: actions/download-artifact@v4
+    uses: actions/download-artifact@v8
     with:
+      github-token: ${{ github.token }}
+      run-id: ${{ github.event.workflow_run.id }}
       pattern: code-coverage-*
-      path: ${{ env.buildFolderName }}/${{ env.testResultFolderName }}/
-      merge-multiple: true
+      path: testResults
 
   - name: Publish Test Results
     uses: EnricoMi/publish-unit-test-result-action@v2
-    if: always()
     with:
-      nunit_files: ${{ env.buildFolderName }}/${{ env.testResultFolderName }}/NUnit*.xml
+      commit: ${{ github.event.workflow_run.head_sha }}
+      files: testResults/**/NUnit*.xml
