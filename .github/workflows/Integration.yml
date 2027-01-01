@@ -29,18 +29,25 @@ jobs:
               target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
             })
 
-  workload-identity-test:
+  authorize:
     needs: pending
     if: github.event.workflow_run.conclusion == 'success'
+    name: Authorize Integration Tests
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event.workflow_run.head_repository.full_name == github.repository && 'internal' || 'external' }}
+      url: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - run: echo 'Integration tests authorized.'
+
+  workload-identity-test:
+    needs: authorize
     name: Test Workload Identity Auth
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    environment:
-      name: ${{ github.event.workflow_run.head_repository.full_name == github.repository && 'internal' || 'external' }}
-      url: ${{ github.event.workflow_run.html_url }}
     permissions:
       actions: read
       id-token: write
