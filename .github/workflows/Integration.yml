@@ -1,0 +1,110 @@
+name: Integration and Test Results
+
+on:
+  workflow_run:
+    workflows: [Build and Test]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: integration-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  pending:
+    if: github.ref == 'refs/heads/main' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.path == '.github/workflows/BuildAndTest.yml'
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            await github.rest.repos.createCommitStatus({
+              ...context.repo,
+              sha: context.payload.workflow_run.head_sha,
+              context: 'AzAuth / Integration',
+              state: 'pending',
+              target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            })
+
+  authorize:
+    needs: pending
+    if: github.event.workflow_run.conclusion == 'success'
+    name: Authorize Integration Tests
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event.workflow_run.head_repository.full_name == github.repository && 'internal' || 'external' }}
+      url: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - run: echo 'Integration tests authorized.'
+
+  workload-identity-test:
+    needs: authorize
+    name: Test Workload Identity Auth
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: output
+          path: output
+
+      - name: Get token
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.TENANT_ID }}
+          CLIENT_ID: ${{ secrets.CLIENT_ID }}
+        run: |
+          $Params = @{
+            Uri = "$($env:ACTIONS_ID_TOKEN_REQUEST_URL)&audience=api://AzureADTokenExchange"
+            Headers = @{ Authorization = "Bearer $($env:ACTIONS_ID_TOKEN_REQUEST_TOKEN)" }
+          }
+          $OidcToken = (Invoke-RestMethod @Params).value
+          Import-Module ./output/module/AzAuth -ErrorAction Stop
+          $Token = Get-AzToken -WorkloadIdentity -ExternalToken $OidcToken -TenantId $env:TENANT_ID -ClientId $env:CLIENT_ID -ErrorAction Stop
+          if (-not $Token) { throw 'No workload identity token returned.' }
+
+  report-status:
+    needs: [pending, workload-identity-test]
+    if: always() && needs.pending.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          RESULT: ${{ github.event.workflow_run.conclusion == 'success' && needs.workload-identity-test.result == 'success' && 'success' || 'failure' }}
+        with:
+          script: |
+            await github.rest.repos.createCommitStatus({
+              ...context.repo,
+              sha: context.payload.workflow_run.head_sha,
+              context: 'AzAuth / Integration',
+              state: process.env.RESULT,
+              target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            })
+
+  publish-test-results:
+    if: github.ref == 'refs/heads/main' && github.event.workflow_run.path == '.github/workflows/BuildAndTest.yml' && contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      checks: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/publish-test-results
