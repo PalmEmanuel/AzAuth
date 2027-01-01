@@ -18,7 +18,7 @@ jobs:
     permissions:
       statuses: write
     steps:
-      - uses: actions/github-script@v8
+      - uses: actions/github-script@v9
         with:
           script: |
             await github.rest.repos.createCommitStatus({
@@ -82,7 +82,7 @@ jobs:
     permissions:
       statuses: write
     steps:
-      - uses: actions/github-script@v8
+      - uses: actions/github-script@v9
         env:
           RESULT: ${{ github.event.workflow_run.conclusion == 'success' && needs.workload-identity-test.result == 'success' && 'success' || 'failure' }}
         with:
