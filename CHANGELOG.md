@@ -8,6 +8,13 @@ The format is based on and uses the types of changes according to [Keep a Change
 
 - Fixed Device Code flow issue when authenticating multiple times
 
+### Changed
+
+- Bumped Microsoft.VisualStudio.Threading from 18.12.1 to 18.13.4
+- Bumped System.IdentityModel.Tokens.Jwt from 8.22.0 to 8.26.0
+- Bumped System.Security.Cryptography.ProtectedData from 10.0.13 to 11.0.1
+- Bumped Microsoft.Identity.Client.NativeInterop from 0.20.6 to 0.20.8
+
 ## [2.11.0] - 2026-10-16
 
 ### Fixed
