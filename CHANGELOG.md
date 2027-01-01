@@ -4,6 +4,10 @@ The format is based on and uses the types of changes according to [Keep a Change
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed Device Code flow issue when authenticating multiple times
+
 ## [2.11.0] - 2026-10-16
 
 ### Fixed

@@ -25,44 +25,36 @@ internal static partial class TokenManager
         var fullScopes = scopes.Select(s => $"{resource.TrimEnd('/')}/{s}").ToArray();
         var tokenRequestContext = new TokenRequestContext(fullScopes, null, claims, tenantId);
 
-        // If user specified a cache name, get token using cache manager
+        using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        linkedSource.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+        var combinedToken = linkedSource.Token;
+
         if (tokenCache != null)
         {
-            // Create a new cancellation token by combining a timeout with existing token
-            using var timeoutSource = new CancellationTokenSource(timeoutSeconds * 1000);
-            var combinedToken = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token).Token;
             return await CacheManager.GetTokenDeviceCodeAsync(tokenCache, rootDir, clientId, tenantId, fullScopes, claims, useUnprotectedTokenCache, loggingQueue, combinedToken);
         }
 
-        var options = new DeviceCodeCredentialOptions
-        {
-            // Register message in collection for Cmdlet to process
-            DeviceCodeCallback = (deviceCodeInfo, cancellationToken) =>
-                Task.Run(() => {
-                    loggingQueue.Add(deviceCodeInfo.Message, cancellationToken);
-                    // Make sure to mark as completed, no more messages can be sent
-                    loggingQueue.CompleteAdding();
-                }, cancellationToken),
-            ClientId = clientId
-        };
-
-        if (credential is not DeviceCodeCredential || previousClientId != clientId)
-        {
-            credential = new DeviceCodeCredential(options);
-        }
-
-        previousClientId = clientId;
-
         try
         {
-            // Create a new cancellation token by combining a timeout with existing token
-            using var timeoutSource = new CancellationTokenSource(timeoutSeconds * 1000);
-            var combinedToken = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token).Token;
+            combinedToken.ThrowIfCancellationRequested();
+            var deviceCredential = new DeviceCodeCredential(new DeviceCodeCredentialOptions
+            {
+                ClientId = clientId,
+                // Only AuthenticateAsync may prompt, never a later non-interactive request.
+                DisableAutomaticAuthentication = true,
+                DeviceCodeCallback = (info, token) =>
+                {
+                    loggingQueue.Add(info.Message, token);
+                    return Task.CompletedTask;
+                }
+            });
+            await deviceCredential.AuthenticateAsync(tokenRequestContext, combinedToken);
+            credential = deviceCredential;
+            previousClientId = clientId;
             return await GetTokenAsync(tokenRequestContext, combinedToken);
         }
-        catch (OperationCanceledException ex)
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            // Only the timeout is caught here, CTRL + C in PowerShell does not throw an error
             throw new OperationCanceledException($"Login timed out after {timeoutSeconds} seconds, configured by the TimeoutSeconds parameter.", ex);
         }
     }
